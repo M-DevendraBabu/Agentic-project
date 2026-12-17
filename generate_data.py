@@ -139,6 +139,39 @@ def make_tickets(orders):
     return rows
 
 
+def _insert_data(conn, customers, orders, items, tickets):
+    conn.executemany(
+        "INSERT INTO customers (customer_id, name, email, city, tier, joined) "
+        "VALUES (:customer_id, :name, :email, :city, :tier, :joined)", customers)
+    conn.executemany(
+        "INSERT INTO orders (order_id, customer_id, total, order_date, status, delivered_date, "
+        "tracking, payment_method, payment_status) "
+        "VALUES (:order_id, :customer_id, :total, :order_date, :status, :delivered_date, "
+        ":tracking, :payment_method, :payment_status)", orders)
+    conn.executemany(
+        "INSERT INTO order_items (order_id, product_id, name, price, qty, warranty_months) "
+        "VALUES (:order_id, :product_id, :name, :price, :qty, :warranty_months)", items)
+    conn.executemany(
+        "INSERT INTO tickets (ticket_id, customer_id, order_id, category, subject, message, "
+        "priority, created_at) "
+        "VALUES (:ticket_id, :customer_id, :order_id, :category, :subject, :message, "
+        ":priority, :created_at)", tickets)
+
+
+def seed_if_empty():
+    """Create starter records on first deployment without overwriting existing data."""
+    init_db()
+    with transaction() as conn:
+        if conn.execute("SELECT 1 FROM customers LIMIT 1").fetchone():
+            return False
+
+        customers = make_customers()
+        orders, items = make_orders(customers)
+        tickets = make_tickets(orders)
+        _insert_data(conn, customers, orders, items, tickets)
+    return True
+
+
 def main():
     for suffix in ("", "-wal", "-shm"):                 # start from a clean database
         DB_PATH.with_name(DB_PATH.name + suffix).unlink(missing_ok=True)
@@ -152,26 +185,7 @@ def main():
     tickets = make_tickets(orders)
 
     with transaction() as conn:
-        conn.executemany(
-            "INSERT INTO customers (customer_id, name, email, city, tier, joined) " 
-            #column names in the customers table
-            "VALUES (:customer_id, :name, :email, :city, :tier, :joined)", customers)
-             #values are unpaked from the customers list of dictionaries
-        #conn.executemany() is a method that allows us to execute the same SQL statement
-        # multiple times with different parameter values. It takes two arguments: the SQL statement and a
-        conn.executemany(
-            "INSERT INTO orders (order_id, customer_id, total, order_date, status, delivered_date, "
-            "tracking, payment_method, payment_status) "
-            "VALUES (:order_id, :customer_id, :total, :order_date, :status, :delivered_date, "
-            ":tracking, :payment_method, :payment_status)", orders)
-        conn.executemany(
-            "INSERT INTO order_items (order_id, product_id, name, price, qty, warranty_months) "
-            "VALUES (:order_id, :product_id, :name, :price, :qty, :warranty_months)", items)
-        conn.executemany(
-            "INSERT INTO tickets (ticket_id, customer_id, order_id, category, subject, message, "
-            "priority, created_at) "
-            "VALUES (:ticket_id, :customer_id, :order_id, :category, :subject, :message, "
-            ":priority, :created_at)", tickets)
+        _insert_data(conn, customers, orders, items, tickets)
 
     print(f"Wrote {len(customers)} customers, {len(orders)} orders, {len(tickets)} tickets to {DB_PATH}")
 
